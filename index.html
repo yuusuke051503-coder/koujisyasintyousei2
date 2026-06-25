@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>工事写真レイアウトビルダー</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f1923;font-family:'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif;color:#e8edf2;min-height:100vh}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{opacity:1}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#0f1923}::-webkit-scrollbar-thumb{background:#2d6a9f;border-radius:3px}
+textarea::placeholder{color:rgba(120,160,200,0.4)}
+button{font-family:inherit}
+
+/* ヘッダー */
+#header{background:linear-gradient(90deg,#1e3a5f,#16324f);border-bottom:2px solid #2d6a9f;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200;box-shadow:0 4px 24px rgba(0,0,0,0.4)}
+#header-left{display:flex;align-items:center;gap:10}
+#header-right{display:flex;align-items:center;gap:8px}
+#header-title{font-size:15px;font-weight:700;color:#fff;line-height:1.2}
+#header-sub{font-size:10px;color:#7ab3d4;margin-top:2px}
+#badge{background:rgba(77,166,224,0.15);border:1px solid rgba(77,166,224,0.3);border-radius:16px;padding:3px 11px;font-size:11px;color:#4da6e0}
+#menu-btn{background:none;border:none;cursor:pointer;padding:4px;color:#4da6e0;font-size:22px;line-height:1}
+
+/* ドロワー */
+#drawer{background:#0f2035;border-bottom:2px solid #2d6a9f;box-shadow:0 6px 24px rgba(0,0,0,0.5);display:none}
+#drawer.open{display:block}
+
+/* コントロールパネル */
+.ctrl-panel{display:flex;flex-direction:column;gap:10;padding:14px 16px}
+@media(min-width:640px){
+  .ctrl-panel{flex-direction:row;align-items:center;padding:0}
+  #header-right{display:flex;align-items:center;gap:10}
+  #menu-btn,#badge{display:none}
+  #pc-badge{display:flex!important}
+  #drawer{display:none!important}
+}
+#pc-badge{display:none;background:rgba(77,166,224,0.15);border:1px solid rgba(77,166,224,0.3);border-radius:20px;padding:4px 14px;font-size:12px;color:#4da6e0;align-items:center}
+
+.range-box{display:flex;align-items:center;gap:6px;background:rgba(15,30,50,0.9);border:1px solid rgba(45,90,130,0.5);border-radius:8px;padding:7px 12px;font-size:12px;color:#7ab3d4}
+.range-box input{width:46px;text-align:center;background:rgba(255,255,255,0.09);border:1px solid rgba(77,166,224,0.4);border-radius:4px;color:#e8edf2;font-size:13px;padding:3px 4px}
+
+.btn-clear{border:none;border-radius:8px;padding:9px 14px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;background:rgba(180,40,40,0.85);color:#fff}
+.btn-clear:disabled{background:rgba(50,50,60,0.5);color:#556;cursor:not-allowed}
+.btn-export{border:none;border-radius:8px;padding:9px 18px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer;background:linear-gradient(135deg,#1a7abf,#0f5a8f);color:#fff;box-shadow:0 2px 12px rgba(26,122,191,0.4)}
+
+/* tips */
+#tips{background:rgba(45,106,159,0.2);border-bottom:1px solid rgba(45,106,159,0.3);padding:7px 28px;display:none;gap:20px;font-size:11px;color:#7ab3d4;flex-wrap:wrap}
+@media(min-width:640px){#tips{display:flex}}
+
+/* 文字サイズスライダー */
+#font-bar{background:rgba(15,30,50,0.6);border-bottom:1px solid rgba(45,90,130,0.4);padding:8px 16px;display:flex;align-items:center;gap:12px;justify-content:center}
+@media(min-width:640px){#font-bar{padding:8px 28px;justify-content:flex-start}}
+#font-bar label{font-size:12px;color:#7ab3d4;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:6px}
+#font-slider{flex:1;max-width:280px;height:5px;border-radius:3px;background:rgba(77,166,224,0.25);outline:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#font-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:#4da6e0;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.4)}
+#font-slider::-moz-range-thumb{width:18px;height:18px;border:none;border-radius:50%;background:#4da6e0;cursor:pointer}
+#font-val{font-size:12px;color:#4da6e0;font-weight:700;min-width:48px;text-align:right}
+
+/* スロット */
+#slots{padding:12px 10px;max-width:1100px;margin:0 auto}
+@media(min-width:640px){#slots{padding:18px 28px}}
+.slot-row{display:flex;border-radius:6px;overflow:hidden;border:1px solid rgba(45,90,130,0.5);background:rgba(20,35,50,0.75);transition:all 0.15s;margin-bottom:0}
+.slot-row.drag-over{border:2px solid #4da6e0;background:rgba(77,166,224,0.12)}
+.slot-row.dragging{opacity:0.4}
+
+.slot-side{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:rgba(15,25,40,0.85);border-right:1px solid rgba(45,90,130,0.4);flex-shrink:0;width:28px;padding:4px 0}
+@media(min-width:640px){.slot-side{width:36px}}
+.slot-num{font-size:9px;color:#4da6e0;font-weight:700}
+@media(min-width:640px){.slot-num{font-size:11px}}
+.slot-side button{background:none;border:none;cursor:pointer;padding:1px;color:#7ab3d4;font-size:14px;line-height:1;opacity:1}
+.slot-side button:disabled{opacity:0.2}
+
+.slot-photo{flex:0 0 48%;position:relative;overflow:hidden;cursor:pointer;background:rgba(20,40,60,0.6);display:flex;align-items:center;justify-content:center;border-right:1px solid rgba(45,90,130,0.4)}
+@media(min-width:640px){.slot-photo{flex:0 0 52%}}
+.slot-photo img{width:100%;height:100%;object-fit:contain}
+.slot-photo .empty-hint{display:flex;flex-direction:column;align-items:center;gap:6px;color:rgba(77,166,224,0.45);pointer-events:none}
+.slot-photo .empty-hint span{font-size:9px}
+@media(min-width:640px){.slot-photo .empty-hint span{font-size:11px}}
+.del-btn{position:absolute;top:5px;right:5px;background:rgba(180,40,40,0.92);border:none;border-radius:4px;padding:3px 5px;cursor:pointer;display:flex;align-items:center;gap:3px;font-size:10px;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,0.5)}
+@media(min-width:640px){.del-btn{padding:4px 7px;font-size:11px}}
+.photo-name{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,0.7));padding:12px 6px 4px;font-size:9px;color:rgba(255,255,255,0.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+
+.slot-text{flex:1;overflow:hidden}
+.slot-text textarea{width:100%;height:100%;background:transparent;border:none;outline:none;color:#e8edf2;font-family:inherit;line-height:1.6;resize:none;overflow:hidden;white-space:pre-wrap;padding:8px 10px;font-size:12px}
+
+.page-break{display:flex;align-items:center;gap:8px;margin:5px 0;color:rgba(77,166,224,0.3);font-size:9px}
+@media(min-width:640px){.page-break{font-size:11px}}
+.page-break hr{flex:1;border:none;border-top:1px solid rgba(77,166,224,0.15)}
+
+/* 確認ダイアログ */
+#confirm-overlay{display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,0.7);align-items:center;justify-content:center}
+#confirm-overlay.open{display:flex}
+#confirm-box{background:#1a2a3a;border:2px solid #2d6a9f;border-radius:12px;padding:28px 32px;max-width:320px;width:90%;box-shadow:0 8px 40px rgba(0,0,0,0.6);text-align:center}
+#confirm-box h3{font-size:16px;font-weight:700;margin-bottom:10px;color:#fff}
+#confirm-box p{font-size:13px;color:#7ab3d4;margin-bottom:24px}
+#confirm-box .btns{display:flex;gap:12px}
+#confirm-box .btns button{flex:1;padding:9px 0;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:none}
+#btn-cancel{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15)!important;color:#aaa}
+#btn-ok{background:rgba(180,40,40,0.9);color:#fff}
+
+/* 行高さ */
+.slot-row{height:130px}
+@media(min-width:640px){.slot-row{height:210px}}
+
+/* 本棚ボタン */
+#shelf-btn{display:flex;align-items:center;gap:5px;background:rgba(77,166,224,0.15);border:1px solid rgba(77,166,224,0.4);border-radius:8px;padding:6px 12px;color:#4da6e0;cursor:pointer;font-size:13px;font-weight:600}
+#shelf-btn:hover{background:rgba(77,166,224,0.25)}
+.shelf-btn-label{display:none}
+@media(min-width:640px){.shelf-btn-label{display:inline}}
+
+/* 本棚モーダル */
+#shelf-overlay{display:none;position:fixed;inset:0;z-index:800;background:rgba(0,0,0,0.7);align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px 12px}
+#shelf-overlay.open{display:flex}
+#shelf-box{background:#16263a;border:2px solid #2d6a9f;border-radius:14px;max-width:680px;width:100%;box-shadow:0 12px 50px rgba(0,0,0,0.7);margin:auto}
+#shelf-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid rgba(45,90,130,0.5);position:sticky;top:0;background:#16263a;border-radius:14px 14px 0 0;z-index:2}
+#shelf-header h2{font-size:18px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px}
+#shelf-close{background:none;border:none;color:#7ab3d4;cursor:pointer;font-size:24px;line-height:1;padding:4px}
+#shelf-body{padding:18px 22px}
+.shelf-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.shelf-act-btn{flex:1;min-width:130px;border:none;border-radius:8px;padding:11px 14px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer}
+.act-save{background:linear-gradient(135deg,#1a7abf,#0f5a8f);color:#fff}
+.act-new{background:rgba(77,166,224,0.15);border:1px solid rgba(77,166,224,0.4)!important;color:#4da6e0}
+.act-import{background:rgba(120,180,100,0.18);border:1px solid rgba(120,180,100,0.4)!important;color:#9ed080}
+.shelf-list-title{font-size:13px;color:#7ab3d4;margin-bottom:10px;font-weight:600}
+.shelf-empty{text-align:center;color:#567;padding:40px 0;font-size:13px}
+
+/* 保存済みアイテム */
+.shelf-item{display:flex;align-items:center;gap:12px;background:rgba(20,40,60,0.6);border:1px solid rgba(45,90,130,0.4);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.shelf-item-thumb{width:54px;height:54px;border-radius:6px;background:#0d1825;flex-shrink:0;object-fit:cover;border:1px solid rgba(45,90,130,0.4)}
+.shelf-item-info{flex:1;min-width:0}
+.shelf-item-name{font-size:14px;font-weight:600;color:#e8edf2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shelf-item-meta{font-size:11px;color:#7ab3d4;margin-top:3px}
+.shelf-item-btns{display:flex;gap:6px;flex-shrink:0}
+.shelf-item-btns button{border:none;border-radius:6px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}
+.item-load{background:linear-gradient(135deg,#1a7abf,#0f5a8f);color:#fff}
+.item-export{background:rgba(120,180,100,0.18);color:#9ed080}
+.item-del{background:rgba(180,40,40,0.8);color:#fff}
+
+/* 名前入力ダイアログ */
+#name-overlay{display:none;position:fixed;inset:0;z-index:900;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:20px}
+#name-overlay.open{display:flex}
+#name-box{background:#1a2a3a;border:2px solid #2d6a9f;border-radius:12px;padding:24px;max-width:340px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,0.6)}
+#name-box h3{font-size:15px;font-weight:700;color:#fff;margin-bottom:16px;text-align:center}
+#name-box input{width:100%;background:rgba(255,255,255,0.08);border:1px solid rgba(77,166,224,0.4);border-radius:8px;color:#e8edf2;font-size:14px;padding:10px 12px;margin-bottom:18px;font-family:inherit}
+#name-box .btns{display:flex;gap:10px}
+#name-box .btns button{flex:1;padding:9px 0;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:none}
+#name-cancel{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15)!important;color:#aaa}
+#name-ok{background:linear-gradient(135deg,#1a7abf,#0f5a8f);color:#fff}
+
+/* トースト通知 */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1a3a5a;border:1px solid #2d6a9f;color:#e8edf2;padding:11px 22px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,0.5);opacity:0;transition:all 0.3s;z-index:1000;pointer-events:none}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* PDF印刷ボタン */
+.btn-pdf{border:none;border-radius:8px;padding:9px 14px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;background:linear-gradient(135deg,#1a7abf,#0f5a8f);color:#fff;box-shadow:0 2px 12px rgba(26,122,191,0.4)}
+
+/* 印刷スタイル */
+@media print {
+  @page { size: A4 portrait; margin: 10mm; margin-top: 0; margin-bottom: 0; }
+  #header, #drawer, #tips, #font-bar, #confirm-overlay, .slot-side, .del-btn, .photo-name,
+  .page-break, .empty-hint { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+  #slots { padding: 0 !important; max-width: 100% !important; }
+  .slot-row {
+    display: flex !important;
+    height: 88mm !important;
+    border: 1px solid #aaa !important;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 2mm;
+  }
+  .slot-photo {
+    flex: 0 0 55% !important;
+    background: #fff !important;
+    border-right: 1px solid #aaa !important;
+  }
+  .slot-photo img { object-fit: contain !important; }
+  .slot-text textarea {
+    color: #000 !important;
+    font-size: 11px !important;
+    background: #fff !important;
+  }
+  #print-range-info { display: block !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ヘッダー -->
+<div id="header">
+  <div id="header-left">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4da6e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h8"/><path d="M8 9h2"/></svg>
+    <div><div id="header-title">工事写真レイアウトビルダー</div><div id="header-sub">最大90枠・A4印刷対応</div></div>
+  </div>
+  <div id="header-right">
+    <button id="shelf-btn" onclick="openShelf()" title="本棚（保存・管理）">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="shelf-btn-label">本棚</span>
+    </button>
+    <div id="pc-badge"></div>
+    <div id="pc-ctrl"></div><!-- PCはここにコントロール挿入 -->
+    <span id="badge">0/90</span>
+    <button id="menu-btn" onclick="toggleMenu()">☰</button>
+  </div>
+</div>
+
+<!-- SPドロワー -->
+<div id="drawer">
+  <div class="ctrl-panel" id="sp-ctrl"></div>
+</div>
+
+<!-- Tips -->
+<div id="tips">
+  <span>📁 写真枠クリック → 複数選択で上から順配置</span>
+  <span>🖼 ドラッグ＆ドロップも対応</span>
+  <span>↕ 枠をドラッグして順番入れ替え</span>
+  <span>✏️ テキスト欄は自由編集（文字自動縮小）</span>
+</div>
+
+<!-- 文字サイズスライダー -->
+<div id="font-bar">
+  <label>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7ab3d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+    文字サイズ
+  </label>
+  <input type="range" id="font-slider" min="8" max="22" value="13" step="1" oninput="onFontChange(this.value)">
+  <span id="font-val">13px</span>
+</div>
+
+<!-- スロット -->
+<div id="slots"></div>
+<input type="file" id="file-input" accept="image/*" multiple style="display:none">
+
+<!-- 確認ダイアログ -->
+<div id="confirm-overlay">
+  <div id="confirm-box">
+    <h3>写真を全消去しますか？</h3>
+    <p>この操作は元に戻せません。</p>
+    <div class="btns">
+      <button id="btn-cancel" onclick="closeConfirm()">キャンセル</button>
+      <button id="btn-ok" onclick="doConfirm()">削除する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 本棚モーダル -->
+<div id="shelf-overlay">
+  <div id="shelf-box">
+    <div id="shelf-header">
+      <h2>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4da6e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        本棚
+      </h2>
+      <button id="shelf-close" onclick="closeShelf()">✕</button>
+    </div>
+    <div id="shelf-body">
+      <div class="shelf-actions">
+        <button class="shelf-act-btn act-save" onclick="askSaveName()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          現在の作業を保存
+        </button>
+        <button class="shelf-act-btn act-new" onclick="newWork()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          新規作成
+        </button>
+        <button class="shelf-act-btn act-import" onclick="importFile()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+          ファイル読込
+        </button>
+      </div>
+      <div class="shelf-list-title">保存済みの作業</div>
+      <div id="shelf-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 名前入力ダイアログ -->
+<div id="name-overlay">
+  <div id="name-box">
+    <h3>作業の名前を入力</h3>
+    <input type="text" id="name-input" placeholder="例：上和田会館 第4四半期" maxlength="40">
+    <div class="btns">
+      <button id="name-cancel" onclick="closeNameDialog()">キャンセル</button>
+      <button id="name-ok" onclick="confirmSaveName()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- インポート用ファイル入力 -->
+<input type="file" id="import-input" accept=".json" style="display:none">
+
+<!-- トースト -->
+<div id="toast"></div>
+
+<script>
+const MAX = 90;
+const photos = new Array(MAX).fill(null);   // {src, name}
+const texts  = new Array(MAX).fill("");
+let pendingSlot = 0;
+let dragSrc = null;
+let exportFrom = 1, exportTo = MAX;
+
+/* ── ユーティリティ ── */
+const clamp = (v,lo,hi) => Math.max(lo, Math.min(hi, parseInt(v)||lo));
+const svgIcon = (paths, size=14) => {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("width",size); svg.setAttribute("height",size);
+  svg.setAttribute("viewBox","0 0 24 24"); svg.setAttribute("fill","none");
+  svg.setAttribute("stroke","currentColor"); svg.setAttribute("stroke-width","2");
+  svg.setAttribute("stroke-linecap","round"); svg.setAttribute("stroke-linejoin","round");
+  svg.style.flexShrink = "0";
+  (Array.isArray(paths)?paths:[paths]).forEach(d=>{
+    const p = document.createElementNS(ns,"path"); p.setAttribute("d",d); svg.appendChild(p);
+  });
+  return svg;
+};
+
+/* ── バッジ更新 ── */
+function updateBadge() {
+  const n = photos.filter(Boolean).length;
+  document.getElementById("badge").textContent = n+"/"+MAX;
+  document.getElementById("pc-badge").textContent = n+" / "+MAX+" 枚配置済";
+  document.querySelectorAll(".btn-clear").forEach(b => b.disabled = n===0);
+  document.querySelectorAll(".btn-export").forEach(b =>
+    b.textContent = "　"+exportFrom+"〜"+exportTo+"枠 書き出す(.csv)");
+}
+
+/* ── メニュー ── */
+function toggleMenu() {
+  const d = document.getElementById("drawer");
+  const open = d.classList.toggle("open");
+  document.getElementById("menu-btn").textContent = open ? "✕" : "☰";
+}
+function closeMenu() {
+  document.getElementById("drawer").classList.remove("open");
+  document.getElementById("menu-btn").textContent = "☰";
+}
+
+/* ── 確認ダイアログ ── */
+let confirmCallback = null;
+function openConfirm(cb) { confirmCallback=cb; document.getElementById("confirm-overlay").classList.add("open"); }
+function closeConfirm()  { document.getElementById("confirm-overlay").classList.remove("open"); }
+function doConfirm()     { closeConfirm(); if(confirmCallback) confirmCallback(); }
+
+/* ── テキスト自動縮小（最大サイズ可変） ── */
+let textFontMax = 13;  // スライダーで変更可能
+function fitText(ta) {
+  ta.style.overflow = "hidden";
+  for (let s=textFontMax; s>=7; s--) {
+    ta.style.fontSize = s+"px";
+    if (ta.scrollHeight <= ta.clientHeight) break;
+  }
+}
+function refitAll() {
+  document.querySelectorAll(".slot-text textarea").forEach(ta => fitText(ta));
+}
+/* ── 文字サイズスライダー ── */
+function onFontChange(val) {
+  textFontMax = parseInt(val);
+  document.getElementById("font-val").textContent = textFontMax + "px";
+  refitAll();
+}
+
+/* ── 写真セルを再描画 ── */
+function renderPhoto(idx) {
+  const cell = document.querySelector(`[data-idx="${idx}"] .slot-photo`);
+  if (!cell) return;
+  cell.innerHTML = "";
+  const p = photos[idx];
+  if (p) {
+    const img = document.createElement("img");
+    img.src = p.src; img.alt = p.name;
+    cell.appendChild(img);
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "del-btn";
+    delBtn.appendChild(svgIcon(["M3 6h18","M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6","M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"]));
+    delBtn.addEventListener("click", e => { e.stopPropagation(); photos[idx]=null; renderPhoto(idx); updateSideButtons(idx); updateBadge(); });
+    cell.appendChild(delBtn);
+
+    const nameDiv = document.createElement("div");
+    nameDiv.className = "photo-name"; nameDiv.textContent = p.name;
+    cell.appendChild(nameDiv);
+  } else {
+    const hint = document.createElement("div");
+    hint.className = "empty-hint";
+    hint.appendChild(svgIcon(["M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7","M16 5h6","M19 2v6","M9 15l3-3 2 2 3-4"],26));
+    const s = document.createElement("span"); s.textContent = "タップして追加";
+    hint.appendChild(s);
+    cell.appendChild(hint);
+  }
+}
+
+function updateSideButtons(idx) {
+  const row = document.querySelector(`[data-idx="${idx}"]`);
+  if (!row) return;
+  const side = row.querySelector(".slot-side");
+  const btns = side.querySelectorAll("button");
+  // ↑↓ボタンは写真がある時だけ有効化
+  btns.forEach(b => { b.disabled = !photos[idx]; });
+}
+
+/* ── スロット全体を構築 ── */
+function buildSlots() {
+  const container = document.getElementById("slots");
+  container.innerHTML = "";
+  for (let i=0; i<MAX; i++) {
+    const wrap = document.createElement("div");
+
+    // 行
+    const row = document.createElement("div");
+    row.className = "slot-row";
+    row.dataset.idx = i;
+    row.draggable = false;
+
+    // サイド
+    const side = document.createElement("div");
+    side.className = "slot-side";
+    const num = document.createElement("div");
+    num.className = "slot-num"; num.textContent = i+1;
+    side.appendChild(num);
+    const btnUp = document.createElement("button");
+    btnUp.textContent = "︿"; btnUp.disabled = true;
+    btnUp.addEventListener("click", () => { if(i>0){ swap(i,i-1); } });
+    const btnDown = document.createElement("button");
+    btnDown.textContent = "﹀"; btnDown.disabled = true;
+    btnDown.addEventListener("click", () => { if(i<MAX-1){ swap(i,i+1); } });
+    side.appendChild(btnUp); side.appendChild(btnDown);
+    row.appendChild(side);
+
+    // 写真エリア
+    const photoCell = document.createElement("div");
+    photoCell.className = "slot-photo";
+    photoCell.addEventListener("click", () => openFilePicker(i));
+    // ドラッグ&ドロップ(ファイル)
+    photoCell.addEventListener("dragover", e => { e.preventDefault(); row.classList.add("drag-over"); });
+    photoCell.addEventListener("dragleave", () => row.classList.remove("drag-over"));
+    photoCell.addEventListener("drop", async e => {
+      e.preventDefault(); row.classList.remove("drag-over");
+      if (dragSrc !== null) return; // 行の並び替えドロップは別処理
+      const files = Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith("image/"));
+      let slot = i;
+      for (const f of files) {
+        if (slot >= MAX) break;
+        photos[slot] = await loadImage(f);
+        renderPhoto(slot); updateSideButtons(slot);
+        slot++;
+      }
+      updateBadge();
+    });
+    row.appendChild(photoCell);
+
+    // テキストエリア
+    const textWrap = document.createElement("div");
+    textWrap.className = "slot-text";
+    const ta = document.createElement("textarea");
+    ta.placeholder = "テキストを入力...";
+    ta.value = texts[i];
+    ta.addEventListener("input", () => { texts[i] = ta.value; fitText(ta); });
+    textWrap.appendChild(ta);
+    row.appendChild(textWrap);
+
+    // 行ドラッグ（並び替え）
+    row.addEventListener("dragstart", e => {
+      if (!photos[i]) { e.preventDefault(); return; }
+      dragSrc = i; row.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+    });
+    row.addEventListener("dragend", () => { dragSrc=null; row.classList.remove("dragging"); });
+    row.addEventListener("dragover", e => { e.preventDefault(); if(dragSrc!==null&&dragSrc!==i) row.classList.add("drag-over"); });
+    row.addEventListener("dragleave", () => row.classList.remove("drag-over"));
+    row.addEventListener("drop", e => {
+      e.preventDefault(); row.classList.remove("drag-over");
+      if (dragSrc===null || dragSrc===i) return;
+      swap(dragSrc, i);
+    });
+
+    wrap.appendChild(row);
+
+    // 改ページ区切り
+    if ((i+1)%3===0 && i<MAX-1) {
+      const pb = document.createElement("div");
+      pb.className = "page-break";
+      pb.innerHTML = "<hr><span>── 改ページ（A4）──</span><hr>";
+      wrap.appendChild(pb);
+    }
+    container.appendChild(wrap);
+
+    // 初期描画
+    renderPhoto(i);
+    setTimeout(() => fitText(ta), 0);
+  }
+}
+
+/* ── 入れ替え ── */
+function swap(a, b) {
+  [photos[a], photos[b]] = [photos[b], photos[a]];
+  [texts[a],  texts[b]]  = [texts[b],  texts[a]];
+  renderPhoto(a); renderPhoto(b);
+  updateSideButtons(a); updateSideButtons(b);
+  // テキストも同期
+  const taA = document.querySelector(`[data-idx="${a}"] textarea`);
+  const taB = document.querySelector(`[data-idx="${b}"] textarea`);
+  if (taA) { taA.value = texts[a]; fitText(taA); }
+  if (taB) { taB.value = texts[b]; fitText(taB); }
+  updateBadge();
+}
+
+/* ── ファイル選択 ── */
+function openFilePicker(idx) {
+  pendingSlot = idx;
+  document.getElementById("file-input").click();
+}
+document.getElementById("file-input").addEventListener("change", async e => {
+  const files = Array.from(e.target.files);
+  let slot = pendingSlot;
+  for (const f of files) {
+    if (slot >= MAX) break;
+    photos[slot] = await loadImage(f);
+    renderPhoto(slot); updateSideButtons(slot);
+    slot++;
+  }
+  updateBadge();
+  e.target.value = "";
+});
+
+function loadImage(file) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = e => res({ src: e.target.result, name: file.name });
+    r.readAsDataURL(file);
+  });
+}
+
+/* ── PDF生成（スマホ対応） ── */
+async function doPrint() {
+  const from = clamp(exportFrom, 1, MAX);
+  const to   = clamp(exportTo, from, MAX);
+
+  // ボタンをローディング表示
+  const pdfBtns = document.querySelectorAll(".btn-pdf");
+  pdfBtns.forEach(b => { b.textContent = "生成中..."; b.disabled = true; });
+  closeMenu();
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageW = 210, pageH = 297, margin = 10;
+    const usableW = pageW - margin*2;
+    const rowH = (pageH - margin*2 - 4) / 3; // 1ページ3枚
+
+    const rows = document.querySelectorAll(".slot-row");
+    let posInPage = 0;
+    let firstPage = true;
+
+    for (let i = from-1; i < to; i++) {
+      if (posInPage === 3) { pdf.addPage(); posInPage = 0; }
+      if (posInPage === 0 && !firstPage) {}
+      firstPage = false;
+
+      const row = rows[i];
+      // 一時的に白背景・フル表示にして撮影
+      const origBg = row.style.background;
+      const origHeight = row.style.height;
+      row.style.background = "#ffffff";
+      // A4の1枠分の縦横比に合わせる（横:縦 = usableW : rowH）
+      const rowPxW = row.offsetWidth;
+      row.style.height = (rowPxW * (rowH / usableW)) + "px";
+      // 削除ボタン・ファイル名を隠す
+      const hideEls = row.querySelectorAll(".del-btn, .photo-name, .slot-side");
+      hideEls.forEach(el => el.style.visibility = "hidden");
+
+      // textareaをdivに置き換え（html2canvasがtextareaを描画できないため）
+      const ta = row.querySelector("textarea");
+      let placeholder = null;
+      if (ta) {
+        placeholder = document.createElement("div");
+        placeholder.textContent = ta.value;
+        const cs = window.getComputedStyle(ta);
+        placeholder.style.cssText =
+          `width:100%;height:100%;padding:${cs.padding};` +
+          `font-size:${cs.fontSize};` +
+          `font-family:'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif;` +
+          `line-height:1.5;color:#000;` +
+          `white-space:pre-wrap;word-break:break-word;` +
+          `overflow:hidden;box-sizing:border-box;background:#fff;` +
+          `font-feature-settings:normal;letter-spacing:normal;` +
+          `transform:none;writing-mode:horizontal-tb;`;
+        ta.style.display = "none";
+        ta.parentNode.appendChild(placeholder);
+      }
+
+      const canvas = await html2canvas(row, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+      });
+
+      // 元に戻す
+      row.style.background = origBg;
+      row.style.height = origHeight;
+      hideEls.forEach(el => el.style.visibility = "");
+      if (ta) {
+        ta.style.display = "";
+        if (placeholder) placeholder.remove();
+      }
+
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      const y = margin + posInPage * (rowH + 2);
+      // 縦横比を保持して配置（縦長になるのを防ぐ）
+      const imgRatio = canvas.height / canvas.width;
+      let drawW = usableW;
+      let drawH = drawW * imgRatio;
+      // 高さが枠を超える場合は高さ基準に縮小
+      if (drawH > rowH - 1) {
+        drawH = rowH - 1;
+        drawW = drawH / imgRatio;
+      }
+      // 左寄せ・上寄せで配置
+      pdf.addImage(imgData, "JPEG", margin, y, drawW, drawH);
+      posInPage++;
+    }
+
+    pdf.save(`photo_layout_${from}-${to}.pdf`);
+  } catch(err) {
+    alert("PDF生成に失敗しました: " + err.message);
+  } finally {
+    pdfBtns.forEach(b => { b.innerHTML = ""; b.appendChild(svgIcon(["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z","M14 2v6h6","M9 13h6","M9 17h6","M9 9h1"])); b.appendChild(document.createTextNode(" PDF出力")); b.disabled = false; });
+  }
+}
+
+/* ── 書き出し ── */
+function doExport() {
+  const from = clamp(exportFrom, 1, MAX);
+  const to   = clamp(exportTo, from, MAX);
+  const rows = [["スロット","写真ファイル名","テキスト"]];
+  for (let i=from-1; i<to; i++) {
+    const t = texts[i].replace(/"/g,'""').replace(/\n/g," ");
+    const n = (photos[i]?.name ?? "（未設定）").replace(/"/g,'""');
+    rows.push([String(i+1), n, t]);
+  }
+  const csv = "\uFEFF" + rows.map(r=>r.map(c=>`"${c}"`).join(",")).join("\r\n");
+  // Blobを使わずdata URIで
+  const uri = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+  const a = document.createElement("a");
+  a.href = uri;
+  a.download = `photo_layout_${from}-${to}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  closeMenu();
+}
+
+/* ── 全消去 ── */
+function doClearAll() {
+  openConfirm(() => {
+    for (let i=0; i<MAX; i++) { photos[i]=null; renderPhoto(i); updateSideButtons(i); }
+    updateBadge();
+    closeMenu();
+  });
+}
+
+/* ── 全範囲入力欄を同期する配列 ── */
+const rangeInputs = { from: [], to: [] };
+function syncRangeInputs() {
+  rangeInputs.from.forEach(el => { if (el.value != exportFrom) el.value = exportFrom; });
+  rangeInputs.to.forEach(el => { if (el.value != exportTo) el.value = exportTo; });
+}
+
+/* ── コントロールパネルを生成 ── */
+function buildControls(container) {
+  // 出力範囲
+  const rangeBox = document.createElement("div");
+  rangeBox.className = "range-box";
+  const lbl1 = document.createElement("span"); lbl1.textContent = "出力範囲";
+  const inFrom = document.createElement("input");
+  inFrom.type="number"; inFrom.min=1; inFrom.max=MAX; inFrom.value=exportFrom;
+  inFrom.addEventListener("input", () => {
+    exportFrom = clamp(inFrom.value, 1, MAX);
+    if (exportTo < exportFrom) exportTo = exportFrom;
+    syncRangeInputs(); updateBadge();
+  });
+  const sep = document.createElement("span"); sep.textContent = "〜";
+  const inTo = document.createElement("input");
+  inTo.type="number"; inTo.min=1; inTo.max=MAX; inTo.value=exportTo;
+  inTo.addEventListener("input", () => {
+    exportTo = clamp(inTo.value, exportFrom, MAX);
+    syncRangeInputs(); updateBadge();
+  });
+  const lbl2 = document.createElement("span"); lbl2.textContent = "枠"; lbl2.style.color = "#456a8a";
+
+  rangeInputs.from.push(inFrom);
+  rangeInputs.to.push(inTo);
+
+  rangeBox.appendChild(lbl1);
+  rangeBox.appendChild(inFrom);
+  rangeBox.appendChild(sep);
+  rangeBox.appendChild(inTo);
+  rangeBox.appendChild(lbl2);
+  container.appendChild(rangeBox);
+
+  // 全消去ボタン
+  const clearBtn = document.createElement("button");
+  clearBtn.className = "btn-clear";
+  clearBtn.appendChild(svgIcon(["M20 20H7L3 16l11-11 8 8-2 7","M6 18l5-5"]));
+  clearBtn.appendChild(document.createTextNode(" 写真を全消去"));
+  clearBtn.addEventListener("click", doClearAll);
+  container.appendChild(clearBtn);
+
+  // PDFボタン
+  const pdfBtn = document.createElement("button");
+  pdfBtn.className = "btn-pdf";
+  pdfBtn.appendChild(svgIcon(["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z","M14 2v6h6","M9 13h6","M9 17h6","M9 9h1"]));
+  pdfBtn.appendChild(document.createTextNode(" PDF出力"));
+  pdfBtn.addEventListener("click", doPrint);
+  container.appendChild(pdfBtn);
+
+  // 書き出しボタン
+  const expBtn = document.createElement("button");
+  expBtn.className = "btn-export";
+  expBtn.appendChild(svgIcon(["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","M7 10l5 5 5-5","M12 15V3"]));
+  expBtn.appendChild(document.createTextNode(" 1〜90枠 書き出す(.csv)"));
+  expBtn.addEventListener("click", doExport);
+  container.appendChild(expBtn);
+}
+
+/* ── PC用コントロール ── */
+const pcCtrl = document.createElement("div");
+pcCtrl.className = "ctrl-panel";
+pcCtrl.style.cssText = "display:flex;flex-direction:row;align-items:center;gap:10px";
+buildControls(pcCtrl);
+document.getElementById("pc-ctrl").appendChild(pcCtrl);
+
+/* ── SP用コントロール ── */
+buildControls(document.getElementById("sp-ctrl"));
+
+/* ══════════════════════════════════════════
+   本棚機能（IndexedDB + ファイル入出力）
+   ══════════════════════════════════════════ */
+const DB_NAME = "photoBuilderDB";
+const STORE = "works";
+let db = null;
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(STORE))
+        d.createObjectStore(STORE, { keyPath: "id" });
+    };
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = e => rej(e.target.error);
+  });
+}
+
+function dbGetAll() {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).getAll();
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+function dbPut(item) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(item);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+function dbDelete(id) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+/* ── 現在の作業データを取得 ── */
+function getCurrentData() {
+  return {
+    photos: photos.map(p => p ? { src: p.src, name: p.name } : null),
+    texts: [...texts],
+    exportFrom, exportTo, textFontMax,
+  };
+}
+/* ── 作業データを画面に反映 ── */
+function loadData(data) {
+  if (data.textFontMax) {
+    textFontMax = data.textFontMax;
+    document.getElementById("font-slider").value = textFontMax;
+    document.getElementById("font-val").textContent = textFontMax + "px";
+  }
+  for (let i = 0; i < MAX; i++) {
+    photos[i] = data.photos[i] ? { src: data.photos[i].src, name: data.photos[i].name } : null;
+    texts[i] = data.texts[i] || "";
+    renderPhoto(i); updateSideButtons(i);
+    const ta = document.querySelector(`[data-idx="${i}"] textarea`);
+    if (ta) { ta.value = texts[i]; fitText(ta); }
+  }
+  exportFrom = data.exportFrom || 1;
+  exportTo = data.exportTo || MAX;
+  syncRangeInputs();
+  updateBadge();
+}
+
+/* ── トースト ── */
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ── 本棚モーダル ── */
+function openShelf() { document.getElementById("shelf-overlay").classList.add("open"); renderShelfList(); closeMenu(); }
+function closeShelf() { document.getElementById("shelf-overlay").classList.remove("open"); }
+
+async function renderShelfList() {
+  const list = document.getElementById("shelf-list");
+  list.innerHTML = "";
+  let works = [];
+  try { works = await dbGetAll(); } catch(e) {}
+  works.sort((a,b) => b.updated - a.updated);
+  if (!works.length) {
+    list.innerHTML = '<div class="shelf-empty">保存済みの作業はありません</div>';
+    return;
+  }
+  works.forEach(w => {
+    const item = document.createElement("div");
+    item.className = "shelf-item";
+    // サムネ（最初の写真）
+    const firstPhoto = w.data.photos.find(p => p);
+    const thumb = document.createElement(firstPhoto ? "img" : "div");
+    thumb.className = "shelf-item-thumb";
+    if (firstPhoto) thumb.src = firstPhoto.src;
+    const info = document.createElement("div");
+    info.className = "shelf-item-info";
+    const cnt = w.data.photos.filter(p => p).length;
+    const d = new Date(w.updated);
+    const dateStr = `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+    info.innerHTML = `<div class="shelf-item-name"></div><div class="shelf-item-meta">写真${cnt}枚 ・ ${dateStr}</div>`;
+    info.querySelector(".shelf-item-name").textContent = w.name;
+    const btns = document.createElement("div");
+    btns.className = "shelf-item-btns";
+    const bLoad = document.createElement("button"); bLoad.className="item-load"; bLoad.textContent="開く";
+    bLoad.onclick = () => { loadData(w.data); closeShelf(); showToast("「"+w.name+"」を開きました"); };
+    const bExp = document.createElement("button"); bExp.className="item-export"; bExp.textContent="保存";
+    bExp.onclick = () => exportWorkFile(w);
+    const bDel = document.createElement("button"); bDel.className="item-del"; bDel.textContent="削除";
+    bDel.onclick = async () => { if(confirm("「"+w.name+"」を削除しますか？")){ await dbDelete(w.id); renderShelfList(); showToast("削除しました"); } };
+    btns.appendChild(bLoad); btns.appendChild(bExp); btns.appendChild(bDel);
+    item.appendChild(thumb); item.appendChild(info); item.appendChild(btns);
+    list.appendChild(item);
+  });
+}
+
+/* ── 保存（名前入力） ── */
+let editingId = null;
+function askSaveName() {
+  editingId = null;
+  document.getElementById("name-input").value = "";
+  document.getElementById("name-overlay").classList.add("open");
+  setTimeout(() => document.getElementById("name-input").focus(), 100);
+}
+function closeNameDialog() { document.getElementById("name-overlay").classList.remove("open"); }
+async function confirmSaveName() {
+  const name = document.getElementById("name-input").value.trim() || "無題の作業";
+  const item = {
+    id: editingId || ("work_" + Date.now()),
+    name,
+    updated: Date.now(),
+    data: getCurrentData(),
+  };
+  try {
+    await dbPut(item);
+    closeNameDialog();
+    renderShelfList();
+    showToast("「"+name+"」を保存しました");
+  } catch(e) {
+    alert("保存に失敗しました: " + e.message + "\n（写真が多すぎる可能性があります）");
+  }
+}
+
+/* ── 新規作成 ── */
+function newWork() {
+  if (photos.some(Boolean) && !confirm("現在の作業をクリアして新規作成しますか？\n（保存していない変更は失われます）")) return;
+  for (let i = 0; i < MAX; i++) { photos[i]=null; texts[i]=""; renderPhoto(i); updateSideButtons(i);
+    const ta = document.querySelector(`[data-idx="${i}"] textarea`); if(ta){ta.value="";fitText(ta);} }
+  exportFrom=1; exportTo=MAX; syncRangeInputs(); updateBadge();
+  closeShelf(); showToast("新規作成しました");
+}
+
+/* ── ファイル書き出し（端末間共有用） ── */
+function exportWorkFile(work) {
+  const blob = JSON.stringify({ name: work.name, data: work.data, updated: work.updated });
+  const uri = "data:application/json;charset=utf-8," + encodeURIComponent(blob);
+  const a = document.createElement("a");
+  a.href = uri;
+  a.download = work.name.replace(/[\\/:*?"<>|]/g,"_") + ".json";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  showToast("ファイルを書き出しました");
+}
+
+/* ── ファイル読込 ── */
+function importFile() { document.getElementById("import-input").click(); }
+document.getElementById("import-input").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      const obj = JSON.parse(ev.target.result);
+      const item = {
+        id: "work_" + Date.now(),
+        name: obj.name || "読込データ",
+        updated: obj.updated || Date.now(),
+        data: obj.data,
+      };
+      await dbPut(item);
+      renderShelfList();
+      showToast("「"+item.name+"」を読み込みました");
+    } catch(err) {
+      alert("ファイルの読込に失敗しました: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+/* ── DB初期化 ── */
+openDB().catch(e => console.warn("DB init failed", e));
+
+/* ── 初期化 ── */
+buildSlots();
+updateBadge();
+</script>
+</body>
+</html>
